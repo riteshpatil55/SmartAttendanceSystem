@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SmartVoiceAttendance — Demo</title>
+</head>
+<body>
+<h1>SmartVoiceAttendance — Front-end Demo</h1>
+<p>Open console to see network requests. This demo is for local testing (uses http://localhost:5001). After you deploy the backend, update the API_BASE URL below.</p>
+
+<label>USN:</label><input id="usn" /> <label>Name:</label><input id="name" />
+<button id="startRec">Start Recording (Enroll)</button>
+<button id="stopRec" disabled>Stop</button>
+<button id="uploadEnroll" disabled>Upload Enrollment</button>
+<div id="msg"></div>
+
+<hr/>
+<h3>Roll-call verify</h3>
+<label>Claimed USN:</label><input id="v_usn" />
+<button id="startVerify">Start Verify</button>
+<button id="stopVerify" disabled>Stop</button>
+<div id="vmsg"></div>
+
+<script>
+const API_BASE = 'http://localhost:5001';
+let mr, chunks = [];
+const startRec = document.getElementById('startRec');
+const stopRec = document.getElementById('stopRec');
+const uploadEnroll = document.getElementById('uploadEnroll');
+startRec.onclick = async ()=>{
+  const s = await navigator.mediaDevices.getUserMedia({audio:true});
+  mr = new MediaRecorder(s);
+  chunks = [];
+  mr.ondataavailable = e=>chunks.push(e.data);
+  mr.onstop = ()=>{ stopRec.disabled=true; uploadEnroll.disabled=false; }
+  mr.start(); stopRec.disabled=false;
+}
+stopRec.onclick = ()=>{ mr.stop(); }
+uploadEnroll.onclick = async ()=>{
+  const usn = document.getElementById('usn').value.trim();
+  const name = document.getElementById('name').value.trim();
+  if(!usn) return alert('Enter USN');
+  const blob = new Blob(chunks, {type:'audio/wav'});
+  const fd = new FormData(); fd.append('file', blob, 'enroll.wav'); fd.append('usn', usn); fd.append('name', name);
+  document.getElementById('msg').innerText='Uploading...';
+  const res = await fetch(API_BASE + '/enroll', {method:'POST', body: fd});
+  const j = await res.json(); document.getElementById('msg').innerText = JSON.stringify(j);
+}
+
+// Verify
+let vmr, vchunks=[];
+const startVerify = document.getElementById('startVerify');
+const stopVerify = document.getElementById('stopVerify');
+startVerify.onclick = async ()=>{
+  const s = await navigator.mediaDevices.getUserMedia({audio:true});
+  vmr = new MediaRecorder(s); vchunks=[];
+  vmr.ondataavailable = e=>vchunks.push(e.data);
+  vmr.onstop = async ()=>{
+    const usn = document.getElementById('v_usn').value.trim(); if(!usn) return alert('Enter claimed USN');
+    const blob = new Blob(vchunks, {type:'audio/wav'});
+    const fd = new FormData(); fd.append('file', blob, 'verify.wav'); fd.append('usn', usn);
+    document.getElementById('vmsg').innerText='Verifying...';
+    const res = await fetch(API_BASE + '/verify', {method:'POST', body: fd});
+    const j = await res.json(); document.getElementById('vmsg').innerText = JSON.stringify(j);
+  };
+  vmr.start(); stopVerify.disabled=false;
+}
+stopVerify.onclick = ()=>{ vmr.stop(); }
+</script>
+</body>
+</html>

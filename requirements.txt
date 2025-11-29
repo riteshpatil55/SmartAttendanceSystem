@@ -1,0 +1,8 @@
+flask
+flask-cors
+resemblyzer
+soundfile
+numpy
+scikit-learn
+gunicorn
+torch
